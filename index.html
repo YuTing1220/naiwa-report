@@ -20,6 +20,14 @@ body{display:flex;align-items:center;justify-content:center}
 canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .vignette{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(120% 92% at 50% 46%,rgba(10,3,18,0) 42%,rgba(6,2,12,.68) 100%)}
 
+#sound{
+  position:absolute;z-index:11;top:max(12px,env(safe-area-inset-top));right:14px;
+  min-height:44px;padding:0 12px;border-radius:24px;cursor:pointer;
+  color:var(--gold);border:1px solid rgba(255,217,168,.45);background:rgba(21,7,34,.7);
+  font:14px var(--serif);
+}
+#sound[aria-pressed="false"]{color:var(--muted)}
+
 /* ===== 场景通用 ===== */
 .scene{position:absolute;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:5% 6%}
 .scene.on{display:flex;animation:sceneIn .9s cubic-bezier(.2,.8,.2,1) both}
@@ -225,6 +233,7 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
 <div id="phone">
   <canvas id="bg"></canvas>
   <div class="vignette"></div>
+  <button id="sound" type="button" aria-label="音乐和音效" aria-pressed="true">声音开</button>
 
   <!-- ===== 场景1 ===== -->
   <section class="scene on" id="s1">
@@ -305,6 +314,89 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
   var bg=document.getElementById('bg'), bx=bg.getContext('2d');
   var fx=document.getElementById('fx'), xc=fx.getContext('2d');
   var W=0,H=0,DPR=Math.min(window.devicePixelRatio||1,2);
+
+  /* 跨年倒计时城堡的八音盒配乐与音效 */
+  var AC=null, masterGain, bgmGain, bgmNext=0, bgmIdx=0, BGM_STEP=.27;
+  var soundOn=true, effects={};
+  var soundButton=document.getElementById('sound');
+  function enableAudio(){
+    if(!soundOn) return;
+    if(!AC){
+      var Context=window.AudioContext||window.webkitAudioContext;
+      if(!Context) return;
+      AC=new Context();
+      masterGain=AC.createGain();
+      masterGain.connect(AC.destination);
+      bgmGain=AC.createGain();
+      bgmGain.gain.value=.5;
+      bgmGain.connect(masterGain);
+      ['whistle','boom1','boom2','boom3','laugh'].forEach(async function(name){
+        try{
+          var response=await fetch('./assets/sfx/'+name+'.mp3');
+          if(response.ok) effects[name]=await AC.decodeAudioData(await response.arrayBuffer());
+        }catch(error){
+          console.warn('音效载入失败',name,error);
+        }
+      });
+      bgmNext=AC.currentTime+.08;
+      setInterval(bgmTick,120);
+    }
+    if(AC.state!=='running') AC.resume().catch(function(){});
+  }
+  soundButton.onclick=function(){
+    soundOn=!soundOn;
+    soundButton.setAttribute('aria-pressed',String(soundOn));
+    soundButton.textContent=soundOn?'声音开':'声音关';
+    if(soundOn) enableAudio();
+    if(masterGain) masterGain.gain.setTargetAtTime(soundOn?1:0,AC.currentTime,.01);
+  };
+  function playEffect(name,volume){
+    if(!soundOn || !effects[name] || AC.state!=='running' || document.hidden) return;
+    var source=AC.createBufferSource(), gain=AC.createGain();
+    source.buffer=effects[name];
+    gain.gain.value=volume;
+    source.connect(gain);
+    gain.connect(masterGain);
+    source.start();
+  }
+  var BGM_MEL=[76,79,84,79,81,79,76,74, 76,79,81,84,86,84,81,79, 77,81,84,81,79,76,74,76, 72,76,79,84,81,79,76,0];
+  var BGM_PADS=[[48,55,64,72],[45,52,60,67],[41,48,57,65],[43,50,59,67]];
+  function sfxBellNote(m,when,vol,dur){
+    if(!AC) return;
+    var f=440*Math.pow(2,(m-69)/12);
+    var o=AC.createOscillator(), o2=AC.createOscillator(), g=AC.createGain(), g2=AC.createGain();
+    o.type='sine'; o.frequency.value=f;
+    o2.type='triangle'; o2.frequency.value=f*2;
+    g2.gain.value=.18;
+    g.gain.setValueAtTime(0,when); g.gain.linearRampToValueAtTime(vol,when+.008); g.gain.exponentialRampToValueAtTime(.0006,when+dur);
+    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(bgmGain);
+    o.start(when); o.stop(when+dur+.05); o2.start(when); o2.stop(when+dur+.05);
+  }
+  function sfxPad(notes,when,dur){
+    if(!AC) return;
+    for(var i=0;i<notes.length;i++){
+      var f=440*Math.pow(2,(notes[i]-69)/12);
+      var o=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter();
+      o.type='triangle'; o.frequency.value=f;
+      lp.type='lowpass'; lp.frequency.value=760;
+      g.gain.setValueAtTime(0,when); g.gain.linearRampToValueAtTime(.045,when+.9); g.gain.setValueAtTime(.045,when+dur-1.1); g.gain.linearRampToValueAtTime(0,when+dur);
+      o.connect(lp); lp.connect(g); g.connect(bgmGain);
+      o.start(when); o.stop(when+dur+.05);
+    }
+  }
+  function bgmTick(){
+    if(!AC || AC.state!=='running') return;
+    if(bgmNext<AC.currentTime-.25) bgmNext=AC.currentTime+.06;
+    var horizon=AC.currentTime+.45;
+    while(bgmNext<horizon){
+      var idx=bgmIdx%BGM_MEL.length;
+      if(idx%8===0) sfxPad(BGM_PADS[((idx/8)|0)%4], bgmNext, BGM_STEP*8);
+      var m=BGM_MEL[idx];
+      if(m) sfxBellNote(m,bgmNext,.115,.9);
+      if(Math.random()<.16) sfxBellNote(m?m+12:96,bgmNext+.06,.045,.6);
+      bgmNext+=BGM_STEP; bgmIdx++;
+    }
+  }
 
   /* 奶蛙彩蛋资源与状态 */
   var NW_SRC='./assets/nw_full.png';
@@ -558,7 +650,7 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
       startFx();
     }
   }
-  document.getElementById('yes').onclick=function(){ show('s2'); };
+  document.getElementById('yes').onclick=function(){ enableAudio(); show('s2'); };
 
   /* 逃跑的「再想想」 */
   var no=document.getElementById('no');
@@ -630,6 +722,7 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
 
   var modal=document.getElementById('modal');
   document.getElementById('open').onclick=function(){
+    enableAudio();
     modal.classList.remove('on');
     show('s4');
   };
@@ -680,6 +773,7 @@ var FACE_PTS="429,8,0;444,7,1;451,8,2;459,7,2;473,11,2;480,5,0;490,11,2;506,2,1;
     if(curScene!=='s4' || !fxOn) return;
     fxOn=false;
     var sc=Math.max(0.72,Math.min(1.55,H/900));
+    playEffect('whistle',.26);
     rockets.push({
       finale:true,
       x:W*0.5, y:H+8, ty:H*0.41,
@@ -739,6 +833,7 @@ var FACE_PTS="429,8,0;444,7,1;451,8,2;459,7,2;473,11,2;480,5,0;490,11,2;506,2,1;
   function launch(){
     if(!fxOn) return;
     var sc=Math.max(0.72,Math.min(1.55,H/900));
+    playEffect('whistle',.26);
     rockets.push({
       x:W*(0.14+Math.random()*0.72),
       y:H+8,
@@ -838,6 +933,7 @@ var FACE_PTS="429,8,0;444,7,1;451,8,2;459,7,2;473,11,2;480,5,0;490,11,2;506,2,1;
       xc.beginPath(); xc.arc(ro.x,ro.y,2.4,0,6.283); xc.fill();
       if(ro.y<=ro.ty || ro.vy>-1){
         rockets.splice(r,1);
+        playEffect('boom'+(1+Math.floor(Math.random()*3)),ro.finale ? .68 : .43);
         if(ro.finale) finaleBurst(ro.x,ro.y);
         else heartBurst(ro.x,ro.y);
       }
@@ -892,7 +988,10 @@ var FACE_PTS="429,8,0;444,7,1;451,8,2;459,7,2;473,11,2;480,5,0;490,11,2;506,2,1;
     }
     // 终章：粒子汇聚成捧腹大笑的奶蛙脸
     if(faceParts.length && faceC){
-      if(faceT>16) document.getElementById('fwBless').classList.add('on');
+      if(faceT<=16 && faceT+dt>16){
+        document.getElementById('fwBless').classList.add('on');
+        playEffect('laugh',.7);
+      }
       faceT+=dt;
       // 停留约 2 秒后炸开：全员朝四周飞散并快速熄灭
       if(!faceRel && faceT>=126){
@@ -977,7 +1076,7 @@ var FACE_PTS="429,8,0;444,7,1;451,8,2;459,7,2;473,11,2;480,5,0;490,11,2;506,2,1;
     }
   }
 
-  document.getElementById('again').onclick=function(){ startFx(); };
+  document.getElementById('again').onclick=function(){ enableAudio(); startFx(); };
 
   /* =====================================================
      奶蛙抽象模式：挂件 / 气泡 / 提示 / 弹幕
