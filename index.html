@@ -233,7 +233,7 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
 <div id="phone">
   <canvas id="bg"></canvas>
   <div class="vignette"></div>
-  <button id="sound" type="button" aria-label="音乐和音效" aria-pressed="true">声音开</button>
+  <button id="sound" type="button" aria-label="音乐和音效" aria-pressed="false">点此播放</button>
 
   <!-- ===== 场景1 ===== -->
   <section class="scene on" id="s1">
@@ -319,12 +319,18 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
   var AC=null, masterGain, bgmGain, bgmNext=0, bgmIdx=0, BGM_STEP=.27;
   var soundOn=true, effects={};
   var soundButton=document.getElementById('sound');
+  function updateSoundButton(){
+    var playing=soundOn && AC && AC.state==='running';
+    soundButton.setAttribute('aria-pressed',String(!!playing));
+    soundButton.textContent=playing?'声音开':soundOn?'点此播放':'声音关';
+  }
   function enableAudio(){
     if(!soundOn) return;
     if(!AC){
       var Context=window.AudioContext||window.webkitAudioContext;
       if(!Context) return;
       AC=new Context();
+      AC.onstatechange=updateSoundButton;
       masterGain=AC.createGain();
       masterGain.connect(AC.destination);
       bgmGain=AC.createGain();
@@ -341,15 +347,21 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
       bgmNext=AC.currentTime+.08;
       setInterval(bgmTick,120);
     }
-    if(AC.state!=='running') AC.resume().catch(function(){});
+    if(AC.state!=='running') AC.resume().catch(updateSoundButton);
+    updateSoundButton();
   }
   soundButton.onclick=function(){
-    soundOn=!soundOn;
-    soundButton.setAttribute('aria-pressed',String(soundOn));
-    soundButton.textContent=soundOn?'声音开':'声音关';
+    soundOn=!(soundOn && AC && AC.state==='running');
     if(soundOn) enableAudio();
     if(masterGain) masterGain.gain.setTargetAtTime(soundOn?1:0,AC.currentTime,.01);
+    updateSoundButton();
   };
+  // 浏览器限制自动播放时，在首次触摸或点击时恢复音频。
+  function resumeOnGesture(event){
+    if(event.target!==soundButton && soundOn && (!AC || AC.state!=='running')) enableAudio();
+  }
+  document.addEventListener('touchend',resumeOnGesture,{capture:true,passive:true});
+  document.addEventListener('click',resumeOnGesture,true);
   function playEffect(name,volume){
     if(!soundOn || !effects[name] || AC.state!=='running' || document.hidden) return;
     var source=AC.createBufferSource(), gain=AC.createGain();
@@ -397,6 +409,8 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
       bgmNext+=BGM_STEP; bgmIdx++;
     }
   }
+
+  enableAudio();
 
   /* 奶蛙彩蛋资源与状态 */
   var NW_SRC='./assets/nw_full.png';
