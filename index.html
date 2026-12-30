@@ -713,13 +713,14 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
     {t:'朋友',      x:22, y:24, g:'gA'},
     {t:'闺蜜',      x:50, y:15, g:'gB'},
     {t:'兄弟',      x:78, y:24, g:'gC'},
-    {t:'加入 crush', x:22, y:78, g:'gD'},
-    {t:'女朋友',    x:50, y:87, g:'gB'},
-    {t:'男朋友',    x:78, y:78, g:'gF'},
+    {t:'加入 crush', x:22, y:78, g:'gD', hidden:true},
+    {t:'女朋友',    x:50, y:87, g:'gB', hidden:true},
+    {t:'男朋友',    x:78, y:78, g:'gF', hidden:true},
     {t:'奶蛙',      x:50, y:50, g:'gN', secret:true}
   ];
   var box=document.getElementById('hearts');
   opts.forEach(function(o){
+    if(o.hidden) return;
     var b=document.createElement('button');
     b.type='button';
     b.className='hb'+(o.secret?' secret':'');
