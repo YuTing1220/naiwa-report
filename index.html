@@ -151,7 +151,17 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .nw-pendant{position:absolute;right:clamp(14px,2.2vw,30px);bottom:clamp(12px,2.2vh,26px);z-index:8;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;cursor:pointer;padding:0;user-select:none;transition:right .9s cubic-bezier(.2,1.2,.4,1),bottom .9s cubic-bezier(.2,1.2,.4,1)}
 .nw-pendant .nw-avatar{position:relative;width:clamp(58px,5vw,78px);height:clamp(76px,6.6vw,104px);filter:drop-shadow(0 8px 18px rgba(0,0,0,.45)) drop-shadow(0 0 14px rgba(255,190,60,.35));animation:nwBob 3.2s ease-in-out infinite;transform-origin:50% 100%;display:block}
 .nw-pendant .nw-avatar img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
-.nw-pendant .nw-tag{font-family:var(--serif);font-size:clamp(9px,.72vw,11px);letter-spacing:.14em;padding:3px 10px 3px 12px;border-radius:999px;color:#ffe3a3;background:rgba(40,18,14,.62);border:1px solid rgba(255,205,110,.4);backdrop-filter:blur(4px);white-space:nowrap;transition:.2s}
+.nw-tag{font-family:var(--serif);font-size:clamp(9px,.72vw,11px);letter-spacing:.14em;padding:3px 10px 3px 12px;border-radius:999px;color:#ffe3a3;background:rgba(40,18,14,.62);border:1px solid rgba(255,205,110,.4);backdrop-filter:blur(4px);white-space:nowrap;transition:.2s}
+#viewer{
+  position:absolute;top:max(12px,env(safe-area-inset-top));left:14px;z-index:4;
+  display:flex;align-items:center;gap:6px;padding:0;border:0;background:none;cursor:pointer;
+}
+#viewer:disabled{cursor:default;opacity:1}
+#viewer img{
+  width:clamp(54px,17vw,88px);height:auto;
+  mask-image:radial-gradient(circle closest-side,#000 78%,transparent 100%);
+}
+#viewer .nw-tag{font-size:clamp(12px,1vw,15px);padding:6px 10px}
 #phone.nw-on .nw-pendant .nw-tag{color:#2a1400;background:linear-gradient(135deg,#ffe08a,#ffb62e);border-color:#fff0c0;font-weight:700}
 #phone.nw-on .nw-pendant .nw-avatar{animation:nwLaugh .32s ease-in-out infinite}
 @keyframes nwBob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-7px) rotate(2.5deg)}}
@@ -204,7 +214,7 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
 #s1.on .count{animation:riseIn .85s .54s backwards cubic-bezier(.2,.8,.2,1)}
 #s1.on #yes{animation:riseIn .85s .66s backwards cubic-bezier(.2,.8,.2,1),breathe 2.6s 1.7s ease-in-out infinite}
 #s1.on #no{animation:riseIn .85s .76s backwards cubic-bezier(.2,.8,.2,1)}
-.btn:focus-visible,.no:focus-visible,.ghost:focus-visible,.hb:focus-visible,.nw-pendant:focus-visible{outline:2px solid rgba(255,225,180,.9);outline-offset:4px}
+.btn:focus-visible,.no:focus-visible,.ghost:focus-visible,.hb:focus-visible,.nw-pendant:focus-visible,#viewer:focus-visible{outline:2px solid rgba(255,225,180,.9);outline-offset:4px}
 
 /* ===== 小屏微调 ===== */
 @media (max-width:720px){
@@ -290,6 +300,11 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
     <!-- ===== 场景4 惊喜 ===== -->
   <section class="scene" id="s4">
     <canvas id="fx"></canvas>
+    <button id="viewer" type="button">
+      <img src="./assets/audience.png" alt="">
+      <span class="nw-tag" aria-live="polite">点我</span>
+    </button>
+    <audio id="greetingAudio" preload="auto" src="./assets/audio/新年快樂3.m4a"></audio>
     <div id="danmaku"></div>
     <div class="fin"><span class="grad" id="fintext">那就一起跨年吧 ♡</span><span class="yr">2026 → 2027 · 有你才完整</span></div>
     <div class="s4tip">愿新的一年，喜欢的人都在身边</div>
@@ -357,8 +372,22 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
     if(AC.state!=='running') AC.resume().catch(updateSoundButton);
     updateSoundButton();
   }
+  var greetingAudio=document.getElementById('greetingAudio');
+  var viewer=document.getElementById('viewer');
+  viewer.onclick=function(){
+    if(viewer.disabled) return;
+    viewer.disabled=true;
+    if(!soundOn) soundButton.click();
+    greetingAudio.play().then(function(){
+      viewer.querySelector('.nw-tag').textContent='小慧, 新年快乐！';
+    }).catch(function(){
+      viewer.disabled=false;
+      viewer.querySelector('.nw-tag').textContent='点我重试';
+    });
+  };
   soundButton.onclick=function(){
     soundOn=!(soundOn && AC && AC.state==='running');
+    greetingAudio.muted=!soundOn;
     if(soundOn) enableAudio();
     if(masterGain) masterGain.gain.setTargetAtTime(soundOn?1:0,AC.currentTime,.01);
     updateSoundButton();
