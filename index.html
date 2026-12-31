@@ -304,6 +304,8 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
       <span class="nw-tag" aria-live="polite">点我</span>
     </button>
     <audio id="greetingAudio" preload="auto" src="./assets/audio/新年快樂3.m4a"></audio>
+    <audio id="friendAudio" preload="auto" src="./assets/audio/你滾.m4a"></audio>
+    <audio id="brotherAudio" preload="auto" src="./assets/audio/你幹啥.m4a"></audio>
     <div id="danmaku"></div>
     <div class="fin"><span class="grad" id="fintext">那就一起跨年吧 ♡</span><span class="yr">2026 → 2027 · 有你才完整</span></div>
     <div class="s4tip">愿新的一年，喜欢的人都在身边</div>
@@ -374,18 +376,30 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
   var greetingAudio=document.getElementById('greetingAudio');
   var viewer=document.getElementById('viewer');
   var viewerTag=viewer.querySelector('.nw-tag');
-  var greetingGain, greetingShown=false;
+  var voices=[greetingAudio,document.getElementById('friendAudio'),document.getElementById('brotherAudio')];
+  var voiceGain, greetingShown=false;
+  function playVoice(audio){
+    enableAudio();
+    if(AC && !voiceGain){
+      voiceGain=AC.createGain();
+      voiceGain.gain.value=3;
+      // 只压低超过 0.84 的峰值，避免较响的录音削波。
+      var limiter=AC.createWaveShaper();
+      limiter.curve=Float32Array.from({length:2049},function(_,i){
+        var x=i/1024-1;
+        return Math.abs(x)<=.84 ? x : Math.sign(x)*(.84+.14*Math.tanh((Math.abs(x)-.84)/.14));
+      });
+      voices.forEach(function(voice){ AC.createMediaElementSource(voice).connect(voiceGain); });
+      voiceGain.connect(limiter);
+      limiter.connect(masterGain);
+    }
+    voices.forEach(function(voice){ if(voice!==audio) voice.pause(); });
+    audio.currentTime=0;
+    return audio.play();
+  }
   viewer.onclick=function(){
     if(!soundOn) soundButton.click();
-    enableAudio();
-    if(AC && !greetingGain){
-      greetingGain=AC.createGain();
-      greetingGain.gain.value=3;
-      AC.createMediaElementSource(greetingAudio).connect(greetingGain);
-      greetingGain.connect(masterGain);
-    }
-    greetingAudio.currentTime=0;
-    greetingAudio.play().then(function(){
+    playVoice(greetingAudio).then(function(){
       if(!greetingShown){
         viewerTag.textContent='小慧, 新年快乐！';
         greetingShown=true;
@@ -396,7 +410,7 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
   };
   soundButton.onclick=function(){
     soundOn=!(soundOn && AC && AC.state==='running');
-    greetingAudio.muted=!soundOn;
+    voices.forEach(function(voice){ voice.muted=!soundOn; });
     if(soundOn) enableAudio();
     if(masterGain) masterGain.gain.setTargetAtTime(soundOn?1:0,AC.currentTime,.01);
     updateSoundButton();
@@ -751,6 +765,7 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
   }
   document.getElementById('sadNw').addEventListener('click',function(){
     this.classList.remove('on'); clearTimeout(sadTimer);
+    voices.forEach(function(voice){ voice.pause(); });
   });
   function declineNo(){
     if(!sadShown){ sadShown=true; showSadNw(); return; }
@@ -764,8 +779,8 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
      ===================================================== */
   var opts=[
     {t:'朋友',      x:50, y:25, g:'gA'},
-    {t:'闺蜜',      x:22, y:34, g:'gB', reply:'你滚'},
-    {t:'兄弟',      x:78, y:34, g:'gC', reply:'你干啥'},
+    {t:'闺蜜',      x:22, y:34, g:'gB', reply:'你滚', voice:'friendAudio'},
+    {t:'兄弟',      x:78, y:34, g:'gC', reply:'你干啥', voice:'brotherAudio'},
     {t:'加入 crush', x:22, y:78, g:'gD', hidden:true},
     {t:'女朋友',    x:50, y:87, g:'gB', hidden:true},
     {t:'男朋友',    x:78, y:78, g:'gF', hidden:true},
@@ -780,7 +795,13 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
     b.style.left=o.x+'%'; b.style.top=o.y+'%';
     b.innerHTML=(o.secret?'<span class="secret-tag">2027 · 隐藏款</span>':'')+'<span class="ic"><span class="in"><svg viewBox="0 0 32 29.6"><path fill="url(#'+o.g+')" d="M23.6,0c-3.4,0-6.3,2.7-7.6,5.6C14.7,2.7,11.8,0,8.4,0C3.8,0,0,3.8,0,8.4c0,9.4,9.5,11.9,16,21.2C22.1,20.3,32,17.8,32,8.4C32,3.8,28.2,0,23.6,0z"/></svg><span class="lb">'+o.t+'</span></span></span>';
     b.onclick=function(){
-      if(o.reply){ showSadNw(o.reply); return; }
+      if(o.reply){
+        showSadNw(o.reply);
+        if(soundOn) playVoice(document.getElementById(o.voice)).catch(function(error){
+          if(error.name!=='AbortError') console.warn('语音播放失败',error);
+        });
+        return;
+      }
       nwPicked=!!o.secret;
       document.getElementById('pick').textContent=o.t;
       document.getElementById('fintext').textContent=nwPicked ? '和奶蛙一起跨年吧 ♡' : '和观者一起跨年吧～';
