@@ -729,7 +729,7 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
     b.onclick=function(){
       nwPicked=!!o.secret;
       document.getElementById('pick').textContent=o.t;
-      document.getElementById('fintext').textContent='和'+o.t+'一起跨年吧 ♡';
+      document.getElementById('fintext').textContent=nwPicked ? '和奶蛙一起跨年吧 ♡' : '和观者一起跨年吧～';
       document.getElementById('modal').classList.add('on');
     };
     box.appendChild(b);
