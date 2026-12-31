@@ -41,6 +41,11 @@ canvas#bg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sad-in{display:flex;flex-direction:column;align-items:center;gap:clamp(4px,1vh,12px);transform:translateY(16px) scale(.84);transition:transform .58s cubic-bezier(.2,1.45,.4,1)}
 #sadNw.on .sad-in{transform:none}
 .sad-in img{width:clamp(188px,26vw,300px);height:auto;display:block;filter:drop-shadow(0 20px 36px rgba(8,2,14,.62)) drop-shadow(0 0 28px rgba(255,120,165,.34));animation:sadBob 2.6s ease-in-out infinite}
+.sad-in img[src$="fight-removebg.png"]{
+  mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),
+             linear-gradient(to bottom,#000 84%,transparent);
+  mask-composite:intersect;
+}
 .sad-tx{font-family:var(--serif);font-size:clamp(13px,1.2vw,17px);letter-spacing:.14em;color:#ffe2ed;text-shadow:0 2px 14px rgba(16,3,26,.85);white-space:nowrap;padding:7px 20px;border-radius:999px;background:rgba(14,4,22,.62);border:1px solid rgba(255,205,228,.24);box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .sad-tx.role-reply{font-size:clamp(22px,2vw,30px)}
 @keyframes sadBob{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}
